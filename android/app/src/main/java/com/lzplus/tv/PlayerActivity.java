@@ -318,12 +318,12 @@ public class PlayerActivity extends Activity {
         if (subsArr.length() > 0) {
             // Varias opciones (aparecen en el botón de subtítulos); la primera es la de tu versión
             List<MediaItem.SubtitleConfiguration> list = new ArrayList<>();
-            for (int i = 0; i < subsArr.length(); i++) {
-                JSONObject so = subsArr.optJSONObject(i); if (so == null) continue;
+            for (int si = 0; si < subsArr.length(); si++) {
+                JSONObject so = subsArr.optJSONObject(si); if (so == null) continue;
                 String su = so.optString("url", ""); if (su.length() == 0) continue;
                 String mime = su.startsWith("data:") || su.toLowerCase().contains(".vtt") ? MimeTypes.TEXT_VTT : MimeTypes.APPLICATION_SUBRIP;
-                list.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(su)).setId("lzsub" + i + ":").setLabel(so.optString("label", "Subtítulos " + (i + 1)))
-                        .setMimeType(mime).setLanguage(so.optString("lang", subLang)).setSelectionFlags(i == 0 ? C.SELECTION_FLAG_DEFAULT : 0).build());
+                list.add(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(su)).setId("lzsub" + si + ":").setLabel(so.optString("label", "Subtítulos " + (si + 1)))
+                        .setMimeType(mime).setLanguage(so.optString("lang", subLang)).setSelectionFlags(si == 0 ? C.SELECTION_FLAG_DEFAULT : 0).build());
             }
             b.setSubtitleConfigurations(list);
         } else if (sub != null && sub.length() > 0) {
