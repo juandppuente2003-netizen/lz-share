@@ -1437,7 +1437,9 @@ function toggleLib(it) {
 // Clave universal del título (IMDb / Kitsu): la misma película desde cualquier servidor o fila
 const canonOf = (it, id) => { const s = String(id || it.imdb || it.id || ''); let m = s.match(/^(tt\d+)/); if (!m && it.imdb) m = String(it.imdb).match(/^(tt\d+)/); if (m) return 'imdb:' + m[1]; m = s.match(/^(kitsu:\d+)/); return m ? m[1] : null; };
 const watchOf = (it) => { const W = S.watch || {}, c = canonOf(it); return (c && W[c]) || W[keyOf(it)]; };
-const miniStream = (s) => s && s.url ? {url: s.url, name: s.name || '', title: String(s.title || '').slice(0, 300), addon: s.addon || '', behaviorHints: s.behaviorHints && s.behaviorHints.proxyHeaders ? {proxyHeaders: s.behaviorHints.proxyHeaders} : undefined} : null;
+const miniStream = (s) => s && s.url ? {url: s.url, name: s.name || '', title: String(s.title || '').slice(0, 300), addon: s.addon || '', behaviorHints: miniHints(s.behaviorHints)} : null;
+// Se guarda lo necesario: encabezados y los datos del archivo (para pedir subtítulos de esa versión)
+function miniHints(bh) { if (!bh) return undefined; const o = {}; ['proxyHeaders', 'filename', 'videoSize', 'videoHash'].forEach((k) => { if (bh[k]) o[k] = bh[k]; }); return Object.keys(o).length ? o : undefined; }
 const sameEp = (a, b) => (!a && !b) || (a && b && a.s === b.s && a.e === b.e);
 const watchKey = () => { const k = vodItem.canon || keyOf(vodItem.x); if (vodItem.canon && S.watch && keyOf(vodItem.x) !== k) delete S.watch[keyOf(vodItem.x)]; return k; };
 // ---------- Videos preparados antes de darle Reproducir ----------
@@ -2162,7 +2164,7 @@ function getStreams(a, type, id) {
   const url = addonBase(a) + '/stream/' + type + '/' + g(id) + '.json', c = SC[url];
   if (c && Date.now() - c.t < SC_TTL && c.s.length) return Promise.resolve(c.s);
   return J(url, 20000).then((j) => {
-    const all = (j.streams || []).map((x) => ({url: x.url, name: (x.name || '').slice(0, 60), title: (x.title || '').slice(0, 140), description: (x.description || '').slice(0, 140), behaviorHints: x.behaviorHints?.proxyHeaders ? {proxyHeaders: x.behaviorHints.proxyHeaders} : undefined, k: streamKey(x)}));
+    const all = (j.streams || []).map((x) => ({url: x.url, name: (x.name || '').slice(0, 60), title: (x.title || '').slice(0, 140), description: (x.description || '').slice(0, 140), behaviorHints: miniHints(x.behaviorHints), k: streamKey(x)}));
     const s = all.filter((x) => /^https?:\/\//.test(x.url || '')).sort((p, q) => streamScore(p) - streamScore(q)).slice(0, NATIVE ? 20 : 40);
     SC[url] = {t: Date.now(), s}; saveSC(); return s;
   });
@@ -2226,7 +2228,7 @@ async function playVod(x, ep, startAt, pick) {
       if (pick) { const i = vodOpts.findIndex((o) => o.url === pick.url); if (i > 0) vodOpts.unshift(vodOpts.splice(i, 1)[0]); if (i >= 0 && vodOpts[0]._p === 'pending') vodOpts[0]._p = 'unknown'; }
       else { const keep = new Set(readyFilter(S.langOnly ? langFilter(vodOpts) : vodOpts)); if (keep.size < vodOpts.length) vodOpts = vodOpts.filter((o) => keep.has(o) || o === vodCur); } })
     .catch(() => {}).finally(() => { pending--; if (sess === vodSess) pump(); }));
-  vodCtx = {type, id}; vodCur = null; vodInfo = null; vodSub = null; vodSubList = null; vodResume = startAt || 0;
+  vodCtx = {type, id}; vodCur = null; vodInfo = null; vodSub = null; vodSubList = null; subOff = 0; vodResume = startAt || 0;
   addSubtitles(vodCtx);
 }
 // En la TV: junta las opciones y las pasa al reproductor nativo (abre MKV, HEVC, AC3…)
@@ -2273,16 +2275,31 @@ async function nativeVod(x, ep, adds, type, id, startAt, pick, fast) {
   else { const f = readyFilter(S.langOnly ? langFilter(opts) : opts); opts = PCMPV && f.length ? f.concat(opts.filter((o) => !f.includes(o))) : f; }   // en la PC las demás quedan de respaldo
   if (sess !== vodSess || $('pick').hidden) return;
   if (!opts.length) { body.replaceChildren(el('p', 'note', 'Tus complementos no encontraron video para este título.')); return; }
-  let sub = '', subLang = '';
+  let sub = '', subLang = '', subs = [];
   if (S.subLang) {
-    const res = (await Promise.race([subP, sleep(fast ? 600 : 900).then(() => null)])) || [];   // si los subtítulos tardan, no se espera por ellos
-    for (const j of res) { const s = j && (j.subtitles || []).find((x) => (x.lang || '').startsWith(S.subLang.slice(0, 2))); if (s) { sub = s.url; subLang = S.subLang.slice(0, 2); break; } }
+    // Hasta 5 subtítulos de tu idioma: primero los que corresponden a la versión que se va a ver
+    const dl = Date.now() + 2500, ex = subExtra(opts[0]);
+    const matP = ex ? subsFrom(type, id, ex, 2500) : Promise.resolve([]);
+    const gen = (await Promise.race([subP, sleep(2500).then(() => null)])) || [];
+    const mat = (await Promise.race([matP, sleep(Math.max(0, dl - Date.now())).then(() => [])])) || [];
+    const genList = [].concat.apply([], gen.map((j) => (j && j.subtitles) || [])).filter((s) => s.url);
+    const list = subPick(mat.concat(genList), 5);
+    subLang = S.subLang.slice(0, 2);
+    const name = (s, i) => (LANG[S.subLang] || LANG[s.lang] || 'Subtítulos') + ' ' + (i + 1) + (s.match ? ' · de tu versión' : '');
+    if (PCMPV) subs = list.map((s, i) => ({url: s.url, label: name(s, i), lang: subLang}));   // mpv arregla las letras solo
+    else {
+      const got = await Promise.all(list.map((s) => Promise.race([subText(s.url).catch(() => null), sleep(Math.max(1000, dl + 1500 - Date.now())).then(() => null)])));
+      subs = got.map((t, i) => t && t.length > 30 ? {url: 'data:text/vtt;base64,' + toB64(t), label: name(list[i], i), lang: subLang} : null).filter(Boolean);
+      if (!subs.length && list[0]) subs = [{url: list[0].url, label: name(list[0], 0), lang: subLang}];
+    }
+    sub = subs[0] ? subs[0].url : '';
+    if (sess !== vodSess || $('pick').hidden) return;
   }
   nativeT = {title: label, find: tFind, total: Date.now() - t0, fast: !!fast};
   closePick();
   nativeSent = opts.slice(0, 30);
   if (ep) setTimeout(() => warmNext(x, ep), 20000);
-  LZP().play(JSON.stringify({title: label, ep: !!ep, sleepAt: sleepAt || 0, sub, subLang, audioLang: S.audioEs === false ? '' : 'es', start: Math.floor(startAt || 0), opts: opts.slice(0, 30).map((s) => {
+  LZP().play(JSON.stringify({title: label, ep: !!ep, sleepAt: sleepAt || 0, sub, subs, subLang, audioLang: S.audioEs === false ? '' : 'es', start: Math.floor(startAt || 0), opts: opts.slice(0, 30).map((s) => {
     const h = s.behaviorHints?.proxyHeaders?.request || {};
     return {url: s.url, ref: h.Referer || h.referer || '', ua: h['User-Agent'] || h['user-agent'] || '', es: esAudio(s)};
   })}));
@@ -2384,6 +2401,23 @@ function openVodPick() {
   });
   openPick('Opciones de video', vodOpts.length ? [body] : [el('p', 'note', 'Todavía no hay opciones.')]);
 }
+// ===== Subtítulos =====
+// ¿Es de tu idioma? (español acepta spa, es, lat…)
+const subMine = (l) => { l = String(l || '').toLowerCase(); const p = S.subLang || ''; return !!p && (l.startsWith(p.slice(0, 2)) || (p === 'spa' && /^(spa|es|spn|lat|sp)/.test(l))); };
+// Datos de la versión que vas a ver: así el servidor de subtítulos da primero los que van sincronizados con ella
+const subExtra = (s) => { const h = (s && s.behaviorHints) || {}, q = []; if (h.filename) q.push('filename=' + encodeURIComponent(h.filename)); if (h.videoSize) q.push('videoSize=' + h.videoSize); if (h.videoHash) q.push('videoHash=' + h.videoHash); return q.join('&'); };
+const subsFrom = (type, id, extra, ms) => Promise.all(subAddons().map((a) => withTimeout(J(addonBase(a) + '/subtitles/' + type + '/' + g(id) + (extra ? '/' + extra : '') + '.json'), ms)
+  .then((j) => (j.subtitles || []).filter((s) => s.url).map((s) => ({...s, addon: a.name, match: !!extra}))).catch(() => []))).then((x) => [].concat.apply([], x));
+function subPick(list, max) { const seen = new Set(), out = []; for (const s of list) { if (!s || !subMine(s.lang) || seen.has(s.url)) continue; seen.add(s.url); out.push(s); if (out.length >= max) break; } return out; }
+// Descarga el subtítulo y arregla las letras (ñ, acentos) aunque venga en el formato viejo de Windows
+async function subText(url) {
+  const r = await fetch(url); if (!r.ok) throw new Error('sub ' + r.status);
+  const b = await r.arrayBuffer(); let t;
+  try { t = new TextDecoder('utf-8', {fatal: true}).decode(b); } catch (e) { t = new TextDecoder('windows-1252').decode(b); }
+  return toVTT(t.replace(/^\uFEFF/, ''));
+}
+const toB64 = (s) => btoa(unescape(encodeURIComponent(s)));
+let subOff = 0;   // ajuste de sincronía de subtítulos (segundos; + = salen después)
 function toVTT(t) { return /^﻿?WEBVTT/.test(t) ? t : 'WEBVTT\n\n' + t.replace(/\r/g, '').replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2'); }
 // Junta todos los subtítulos de tus complementos y pone el de tu idioma
 async function addSubtitles(ctx) {
@@ -2402,13 +2436,18 @@ async function autoSub() {
   if (S.subLang === 'spa' && esAudio(vodCur)) { if (vodSub && vodSub.auto) { vodSub = null; applySub(); } return; }
   if (vodSub) return;
   const ctx = vodCtx;
-  const pref = vodSubList.filter((s) => (s.lang || '').startsWith(S.subLang.slice(0, 2)) || (S.subLang === 'spa' && /^(spa|es|spn|lat)/.test(s.lang || '')));
+  if (!autoSub.m || autoSub.m.ctx !== ctx || autoSub.m.url !== vodCur.url) {   // primero los de tu versión exacta
+    const ex = subExtra(vodCur); autoSub.m = {ctx, url: vodCur.url, list: ex ? await subsFrom(ctx.type, ctx.id, ex, 4000) : []};
+    if (vodCtx !== ctx || vodSub) return;
+    const urls = new Set(vodSubList.map((s) => s.url)); vodSubList = autoSub.m.list.filter((s) => !urls.has(s.url)).concat(vodSubList);
+  }
+  const pref = subPick(vodSubList, 5);
   for (const sub of pref.slice(0, 3)) if (vodCtx === ctx && await loadSub(sub, true)) { if (vodSub) vodSub.auto = true; return; }
 }
 async function loadSub(sub, quiet) {
   try {
-    const r = await withTimeout(fetch(sub.url), 12000); if (!r.ok) return false;
-    vodSub = {text: toVTT(await r.text()), label: LANG[sub.lang] || sub.lang || 'Subtítulos', lang: (sub.lang || '').slice(0, 2), id: sub.id || sub.url};
+    const text = await withTimeout(subText(sub.url), 12000);
+    vodSub = {text, label: LANG[sub.lang] || sub.lang || 'Subtítulos', lang: (sub.lang || '').slice(0, 2), id: sub.id || sub.url};
     applySub(); toast('Subtítulos: ' + vodSub.label); return true;
   } catch { if (!quiet) toast('No se pudo cargar ese subtítulo'); return false; }
 }
@@ -2427,7 +2466,7 @@ function applySub() {
   video.querySelectorAll('track').forEach((tr) => tr.remove());
   if (!vodSub) return;
   const tr = el('track'); tr.kind = 'subtitles'; tr.label = vodSub.label; tr.srclang = vodSub.lang; tr.default = true;
-  tr.src = URL.createObjectURL(new Blob([shiftVTT(vodSub.text, vodFF ? vodFF.offset : 0)], {type: 'text/vtt'}));
+  tr.src = URL.createObjectURL(new Blob([shiftVTT(vodSub.text, (vodFF ? vodFF.offset : 0) - subOff)], {type: 'text/vtt'}));
   video.append(tr);
   setTimeout(() => { [...video.textTracks].forEach((x) => x.mode = x.label === vodSub?.label ? 'showing' : 'disabled'); }, 80);
 }
@@ -2463,6 +2502,16 @@ function openVodMenu() {
     const c2 = el('div', 'chips'); const cur = vodFF ? vodFF.au : 0;
     auds.forEach((a, i) => c2.append(btn('chip' + (i === cur ? ' on' : ''), audioName(a), () => { closePick(); vodFF ? ffReload(curTime(), i) : toFF(i); toast('Audio: ' + audioName(a)); })));
     s2.append(c2); sections.push(s2);
+  }
+  // Sincronizar subtítulos (si salen antes o después que la voz)
+  if (vodSub) {
+    const ss = el('div', 'msec');
+    ss.append(el('h3', null, 'Sincronizar subtítulos' + (subOff ? ' · ' + (subOff > 0 ? '+' : '') + subOff.toFixed(1) + ' s' : '')));
+    const setOff = (v) => { closePick(); subOff = Math.round(v * 2) / 2; applySub(); toast(subOff ? 'Subtítulos ' + (subOff > 0 ? 'atrasados ' : 'adelantados ') + Math.abs(subOff).toFixed(1) + ' s' : 'Subtítulos sin ajuste'); };
+    const cs = el('div', 'chips');
+    cs.append(btn('chip', 'Salen antes que la voz: atrasar ½ s', () => setOff(subOff + 0.5)), btn('chip', 'Salen tarde: adelantar ½ s', () => setOff(subOff - 0.5)));
+    if (subOff) cs.append(btn('chip', 'Quitar ajuste', () => setOff(0)));
+    ss.append(cs); sections.push(ss);
   }
   // Sincronizar audio (si se oye antes o después que la imagen)
   if (PROXY_FF && vodCur) {
@@ -3603,7 +3652,7 @@ function buildSettings() {
   bP.append(pi, pb2); if (!NATIVE) w.append(bP);
   if (PCMPV) {
     const bM = el('div', 'box'); bM.append(el('h2', 'disp', 'Reproductor en esta computadora'),
-      el('p', 'note', 'El reproductor de la PC funciona como el de la tele: abre todos los formatos (MKV, HEVC, Dolby) directo y con el audio siempre parejo. Teclas: Espacio pausa, ← → adelantar, A cambia audio, S subtítulos, O otra versión, Esc regresar.'));
+      el('p', 'note', 'El reproductor de la PC funciona como el de la tele: abre todos los formatos (MKV, HEVC, Dolby) directo y con el audio siempre parejo. Teclas: Espacio pausa, ← → adelantar, A cambia audio, S cambia subtítulos, Z / X subtítulos antes / después, O otra versión, Esc regresar.'));
     const cm = el('div', 'chips');
     [['mpv', 'Reproductor de la PC (recomendado)'], ['app', 'Dentro de la app (anterior)']].forEach(([v, n]) => cm.append(btn('chip' + ((S.pcPlayer || 'mpv') === v ? ' on' : ''), n, () => { S.pcPlayer = v; save(); cm.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.textContent === n)); toast('Listo: ' + n); })));
     bM.append(cm); w.append(bM);

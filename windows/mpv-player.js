@@ -20,6 +20,7 @@ module.exports = function setupMpv({ ipcMain, app, getWin, LOG }) {
       'LEFT seek -10', 'RIGHT seek 30', 'UP add volume 5', 'DOWN add volume -5',
       'SPACE cycle pause', 'ENTER cycle pause', 'MBTN_LEFT_DBL cycle fullscreen', 'f cycle fullscreen',
       'a cycle audio', 's cycle sub', 'j cycle sub',
+      'z add sub-delay -0.5', 'x add sub-delay 0.5', 'Z add sub-delay -0.5', 'X add sub-delay 0.5',   // sincronizar subtítulos
     ].join('\n'));
   } catch (e) {}
 
@@ -46,7 +47,9 @@ module.exports = function setupMpv({ ipcMain, app, getWin, LOG }) {
     if (o.ua) args.push('--user-agent=' + o.ua);
     if (o.ref) args.push('--http-header-fields=Referer: ' + o.ref.replace(/,/g, '\\,'));
     if (job.start > 5) args.push('--start=' + job.start);
-    if (job.sub) { args.push('--sub-file=' + job.sub); if (o.es) args.push('--sid=no'); }   // audio en español: subtítulos apagados
+    const subs = (job.subs && job.subs.length ? job.subs.map((x) => x.url) : job.sub ? [job.sub] : []).filter((u) => /^https?:/.test(u));
+    subs.forEach((u) => args.push('--sub-file=' + u));   // varias opciones: la primera es la de tu versión
+    if (subs.length && o.es) args.push('--sid=no');   // audio en español: subtítulos apagados
     args.push('--', o.url);
     const p = spawn(exe, args, { stdio: 'ignore', windowsHide: false });
     const st = cur = { p, job, idx, pos: job.start || 0, dur: 0, started: false, ended: false, pick: false, t0: Date.now() };
