@@ -711,10 +711,15 @@ const applyCfg = (c) => { if (!c || !Array.isArray(c.servers)) throw new Error('
     // misma configuración y ya no vienen, se quitan; los que agregaste a mano en este aparato se respetan.
     const nm = (x) => String(x.name || '').trim().toLowerCase(), sk = (x) => x.url || x.host + x.user;
     const inCfg = new Set(c.servers.map(sk)), byName = new Map(c.servers.map((x) => [nm(x), x]));
+    const sig = () => JSON.stringify([(S.servers || []).map((x) => nm(x) + '|' + sk(x)), S.lang, S.subLang, S.onlyAvail, S.iptvOff]), before = sig();
     S.servers = S.servers.filter((x) => { const m = byName.get(nm(x)); if (m && sk(m) !== sk(x)) return false; if (x.fromCfg && !inCfg.has(sk(x))) return false; return true; });
     const have = new Set(S.servers.map(sk));
-    S.servers.forEach((x) => { if (inCfg.has(sk(x))) x.fromCfg = true; });
+    const bySk = new Map(c.servers.map((x) => [sk(x), x]));
+    S.servers.forEach((x) => { if (inCfg.has(sk(x))) { x.fromCfg = true; const m = bySk.get(sk(x)); if (m && m.name) x.name = m.name; } });   // nombre al día
     c.servers.forEach((x) => { if (!have.has(sk(x))) S.servers.push({...x, id: newId(), fromCfg: true}); });
+    // Mismo orden que la configuración (videos, subtítulos, catálogos); los que agregaste a mano van al final
+    const ord = new Map(c.servers.map((x, i) => [sk(x), i])), pos = new Map(S.servers.map((x, i) => [x, i]));
+    S.servers.sort((a, b) => ((ord.has(sk(a)) ? ord.get(sk(a)) : 1000) - (ord.has(sk(b)) ? ord.get(sk(b)) : 1000)) || (pos.get(a) - pos.get(b)));
     ['favs', 'lib'].forEach((k) => { const seen = new Set((S[k] || []).map((x) => x.url || keyOf(x))); (c[k] || []).forEach((x) => { if (!seen.has(x.url || keyOf(x))) (S[k] = S[k] || []).push(x); }); });
     // Borrado de historial ordenado desde tu archivo de código ("wipe"): se hace una sola vez en cada aparato
     if (c.wipe && c.wipe !== S.wipeDone) {
@@ -723,7 +728,9 @@ const applyCfg = (c) => { if (!c || !Array.isArray(c.servers)) throw new Error('
       S.wipeDone = c.wipe; built.inicio = false;
     }
     ['lang', 'subLang', 'iptv', 'cue'].forEach((k) => { if (c[k]) S[k] = c[k]; }); if (c.tmdb && !S.tmdb) S.tmdb = c.tmdb; if (c.onlyAvail != null) S.onlyAvail = c.onlyAvail; if (c.iptvOff != null) S.iptvOff = c.iptvOff;
-    save(); AV = {}; saveAV(); cache.clear(); Object.keys(built).forEach((k) => built[k] = false); };
+    save();
+    if (sig() === before && !c.wipe) return;   // nada cambió: se conserva lo ya revisado (antes se borraba en cada arranque)
+    AV = {}; saveAV(); cache.clear(); Object.keys(built).forEach((k) => built[k] = false); };
 // En la TV: busca tu computadora en la red de tu casa y trae tu configuración
 async function findPc(onStep) {
   const tryHost = async (h) => { try { const r = await withTimeout(fetch('http://' + h + ':8090/lz-proxy/ping'), 1500); const j = await r.json(); return j.lzproxy ? h : null; } catch { return null; } };
@@ -4049,8 +4056,8 @@ window.lzUpdProgress = (p) => {
 // ---------------- LZ-SHARE: cada quien con su propia cuenta de AllDebrid ----------------
 // No hay códigos ni archivos en GitHub: cada aparato se configura con la cuenta de AllDebrid de su dueño.
 // Los servidores vienen listos; los que necesitan la clave (Torrentio y Comet) se arman con la tuya.
-const SHARE_FIJOS = [{"name": "CATA", "url": "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/bmZ4LGRucCxhbXAsYXRwLGhibSxwbXAsY3J1OjpNWDoxNzk1Njc0ODc0Nzc5OjA6MTpNWA==/manifest.json"}, {"name": "SUB", "url": "https://opensubtitles-v3.strem.io/manifest.json"}, {"name": "CINE", "url": "https://v3-cinemeta.strem.io/manifest.json"}, {"name": "OpenSubtitles PRO", "url": "https://opensubtitlesv3-pro.dexter21767.com/eyJsYW5ncyI6WyJzcGFuaXNoLWxhIiwic3BhbmlzaCIsImVuZ2xpc2giXSwic291cmNlIjoiYWxsIiwiYWlUcmFuc2xhdGVkIjp0cnVlLCJhdXRvQWRqdXN0bWVudCI6dHJ1ZX0=/manifest.json"}, {"name": "SPORTS", "url": "https://nuviosports.xyz/eyJ0aW1lem9uZSI6IkFtZXJpY2EvTWV4aWNvX0NpdHkifQ/manifest.json"}];
-const TORRENTIO_OPC = 'sort=qualitysize|language=spanish,latino|qualityfilter=brremux,dolbyvision,threed,4k,other,scr,cam,unknown|debridoptions=nodownloadlinks,nocatalog';
+const SHARE_FIJOS = [{"name": "OpenSubtitles PRO", "url": "https://opensubtitlesv3-pro.dexter21767.com/eyJsYW5ncyI6WyJzcGFuaXNoLWxhIiwic3BhbmlzaCIsImVuZ2xpc2giXSwic291cmNlIjoiYWxsIiwiYWlUcmFuc2xhdGVkIjp0cnVlLCJhdXRvQWRqdXN0bWVudCI6dHJ1ZX0=/manifest.json"}, {"name": "SUB", "url": "https://opensubtitles-v3.strem.io/manifest.json"}, {"name": "CATA", "url": "https://7a82163c306e-stremio-netflix-catalog-addon.baby-beamup.club/bmZ4LGRucCxhbXAsYXRwLGhibSxwbXAsY3J1OjpNWDoxNzk1Njc0ODc0Nzc5OjA6MTpNWA==/manifest.json"}, {"name": "CINE", "url": "https://v3-cinemeta.strem.io/manifest.json"}, {"name": "SPORTS", "url": "https://nuviosports.xyz/eyJ0aW1lem9uZSI6IkFtZXJpY2EvTWV4aWNvX0NpdHkifQ/manifest.json"}];
+const TORRENTIO_OPC = 'sort=quality|language=spanish,latino|qualityfilter=brremux,dolbyvision,threed,4k,other,scr,cam,unknown|debridoptions=nodownloadlinks,nocatalog';
 const COMET_BASE = 'https://cometfortheweebs.midnightignite.me', COMET_OPC = {"maxResultsPerResolution": 5, "maxSize": 16106127360, "cachedOnly": true, "sortCachedUncachedTogether": false, "removeTrash": true, "resultFormat": ["all"], "debridServices": [], "enableTorrent": false, "deduplicateStreams": true, "scrapeDebridAccountTorrents": false, "debridStreamProxyPassword": "", "languages": {"required": ["es", "la"], "allowed": ["es", "la"], "exclude": [], "preferred": ["es", "la"]}, "resolutions": {"r2160p": false, "r1440p": false, "r360p": false, "r240p": false, "unknown": false}, "options": {"remove_ranks_under": -10000000000, "allow_english_in_languages": true, "remove_unknown_languages": true}};
 const b64utf = (t) => btoa(unescape(encodeURIComponent(t)));
 function shareServers(key) {
@@ -4247,7 +4254,16 @@ if (S.langOnly == null) { S.langOnly = true; save(); }   // LZ-SHARE: solo opcio
   const fij = (re) => SHARE_FIJOS.find((x) => re.test(x.url));
   const cata = S.servers.find((x) => /netflix-catalog/.test(x.url || '')), nc = fij(/netflix-catalog/);
   if (cata && nc && cata.url !== nc.url && !S.cataUp) { cata.url = nc.url; delete cata.manifest; ch = true; }
-  S.cataUp = true; if (ch) save();
+  S.cataUp = true;
+  // Una sola vez: servidores en el orden correcto (videos, subtítulos, catálogos) y Torrentio por calidad sin elegir siempre el archivo más pesado
+  if (!S.ordUp) {
+    const rank = (x) => { const u = x.url || '', n = (x.name || '').toLowerCase(); return /torrentio/.test(u) ? 0 : /comet/.test(u) ? 1 : /mediafusion/.test(u) ? 2 : /opensubtitlesv3-pro/.test(u) ? 3 : /opensubtitles-v3/.test(u) ? 4 : /netflix-catalog/.test(u) ? 5 : /cinemeta/.test(u) ? 6 : /nuviosports/.test(u) ? 7 : 100; };
+    const pos = new Map(S.servers.map((x, i) => [x, i]));
+    S.servers.sort((a, b) => (rank(a) - rank(b)) || (pos.get(a) - pos.get(b)));
+    S.servers.forEach((x) => { if (/torrentio/.test(x.url || '') && /sort=qualitysize/.test(x.url)) { x.url = x.url.replace('sort=qualitysize', 'sort=quality'); delete x.manifest; } if (/mediafusion/.test(x.url || '') && /^prueba$/i.test(x.name || '')) x.name = 'MEDIAFUSION'; });
+    S.ordUp = true; ch = true;
+  }
+  if (ch) save();
 })();
 if (debridKey()) startApp(); else shareSetup();
 setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) focusEl($('clist').querySelector('.chrow.on') || $('clist').querySelector('.chrow') || document.querySelector('.nav.on')); }, 3500);
