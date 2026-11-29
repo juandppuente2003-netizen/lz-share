@@ -2283,13 +2283,13 @@ async function nativeVod(x, ep, adds, type, id, startAt, pick, fast) {
     const gen = (await Promise.race([subP, sleep(2500).then(() => null)])) || [];
     const mat = (await Promise.race([matP, sleep(Math.max(0, dl - Date.now())).then(() => [])])) || [];
     const genList = [].concat.apply([], gen.map((j) => (j && j.subtitles) || [])).filter((s) => s.url);
-    const list = subPick(mat.concat(genList), 5);
+    const list = subPick(mat.concat(genList), PCMPV ? 5 : 3);   // en la tele 3 bastan (cuidan la memoria)
     subLang = S.subLang.slice(0, 2);
     const name = (s, i) => (LANG[S.subLang] || LANG[s.lang] || 'Subtítulos') + ' ' + (i + 1) + (s.match ? ' · de tu versión' : '');
     if (PCMPV) subs = list.map((s, i) => ({url: s.url, label: name(s, i), lang: subLang}));   // mpv arregla las letras solo
     else {
       const got = await Promise.all(list.map((s) => Promise.race([subText(s.url).catch(() => null), sleep(Math.max(1000, dl + 1500 - Date.now())).then(() => null)])));
-      subs = got.map((t, i) => t && t.length > 30 ? {url: 'data:text/vtt;base64,' + toB64(t), label: name(list[i], i), lang: subLang} : null).filter(Boolean);
+      subs = got.map((t, i) => t && t.length > 30 && t.length < 400000 ? {url: 'data:text/vtt;base64,' + toB64(t), label: name(list[i], i), lang: subLang} : null).filter(Boolean);
       if (!subs.length && list[0]) subs = [{url: list[0].url, label: name(list[0], 0), lang: subLang}];
     }
     sub = subs[0] ? subs[0].url : '';

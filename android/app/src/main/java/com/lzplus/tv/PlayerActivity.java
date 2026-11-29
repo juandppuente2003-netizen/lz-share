@@ -43,6 +43,7 @@ import java.util.Map;
  */
 public class PlayerActivity extends Activity {
     private static final String VLC_UA = "VLC/3.0.20 LibVLC/3.0.20";
+    static String pending;   // datos de la reproducción (lista de versiones y subtítulos), sin pasar por el Intent
     private static final long START_TIMEOUT_MS = 15000;
 
     private ExoPlayer player;
@@ -154,7 +155,8 @@ public class PlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         try {
-            JSONObject d = new JSONObject(getIntent().getStringExtra("data"));
+            String raw = pending != null ? pending : getIntent().getStringExtra("data");
+            JSONObject d = new JSONObject(raw == null || raw.length() == 0 ? "{}" : raw);
             opts = d.optJSONArray("opts");
             if (opts == null) opts = new JSONArray();
             sub = d.optString("sub", null);

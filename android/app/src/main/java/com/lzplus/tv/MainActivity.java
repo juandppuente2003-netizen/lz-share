@@ -41,6 +41,19 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
 
         WebView.setWebContentsDebuggingEnabled(true);   // permite revisar errores desde una computadora
+        lastExitNotice();
+        // Si la app se llega a cerrar por un error, se guarda el motivo para avisarte la próxima vez que la abras
+        final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            public void uncaughtException(Thread t, Throwable e) {
+                try {
+                    java.io.StringWriter sw = new java.io.StringWriter(); e.printStackTrace(new java.io.PrintWriter(sw));
+                    FileOutputStream fo = new FileOutputStream(new File(getFilesDir(), "ultimo-cierre.txt"));
+                    fo.write(sw.toString().getBytes("UTF-8")); fo.close();
+                } catch (Exception x) {}
+                if (prev != null) prev.uncaughtException(t, e);
+            }
+        });
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);   // transparente: el video de la vista previa se ve por el hueco que deja la página
         WebSettings s = web.getSettings();
@@ -219,10 +232,42 @@ public class MainActivity extends Activity {
                 public void run() {
                     if (inline != null) inline.stop();   // un solo reproductor a la vez
                     Intent i = new Intent(MainActivity.this, PlayerActivity.class);
-                    i.putExtra("data", json);
+                    PlayerActivity.pending = json;   // por memoria: con subtítulos el texto es grande y Android cierra la app si va en el Intent (límite ~1 MB)
+                    i.putExtra("data", "");
                     startActivityForResult(i, 7);
                 }
             });
         }
+    }
+
+    // Aviso al abrir: por qué se cerró la última vez (error, memoria o congelada)
+    private void lastExitNotice() {
+        String msg = null;
+        try {
+            File f = new File(getFilesDir(), "ultimo-cierre.txt");
+            if (f.exists()) {
+                byte[] buf = new byte[(int) Math.min(f.length(), 4000)];
+                java.io.FileInputStream in = new java.io.FileInputStream(f); int n = in.read(buf); in.close(); f.delete();
+                String s = new String(buf, 0, Math.max(0, n), "UTF-8"); String[] ls = s.split("\n");
+                msg = "La app se cerró la última vez por un error:\n" + ls[0] + (ls.length > 1 ? "\n" + ls[1].trim() : "");
+            }
+        } catch (Exception e) {}
+        if (msg == null && Build.VERSION.SDK_INT >= 30) {
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                java.util.List<android.app.ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(getPackageName(), 0, 1);
+                android.content.SharedPreferences sp = getSharedPreferences("lz", MODE_PRIVATE);
+                if (l != null && !l.isEmpty() && l.get(0).getTimestamp() > sp.getLong("exitSeen", 0)) {
+                    android.app.ApplicationExitInfo x = l.get(0);
+                    sp.edit().putLong("exitSeen", x.getTimestamp()).apply();
+                    int r = x.getReason();
+                    if (r == android.app.ApplicationExitInfo.REASON_LOW_MEMORY) msg = "La app se cerró la última vez porque el aparato se quedó sin memoria.";
+                    else if (r == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) msg = "La app se cerró la última vez por un error del sistema (" + x.getDescription() + ").";
+                    else if (r == android.app.ApplicationExitInfo.REASON_ANR) msg = "La app se cerró la última vez porque se congeló.";
+                    else if (r == android.app.ApplicationExitInfo.REASON_CRASH) msg = "La app se cerró la última vez por un error (" + x.getDescription() + ").";
+                }
+            } catch (Exception e) {}
+        }
+        if (msg != null) { final String m2 = msg; new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { public void run() { Toast.makeText(MainActivity.this, m2 + "\nToma foto de este aviso.", Toast.LENGTH_LONG).show(); } }, 2500); }
     }
 }
