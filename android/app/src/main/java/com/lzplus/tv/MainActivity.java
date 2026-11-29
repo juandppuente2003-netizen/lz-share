@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);   // sin bloqueos de CORS
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setUserAgentString(s.getUserAgentString() + " LZPLUS-TV/1.0");
+        s.setUserAgentString(s.getUserAgentString() + (getPackageName().endsWith(".movil") ? " LZPLUS-MOVIL/1.0" : " LZPLUS-TV/1.0"));   // la app de teléfono usa el diseño de celular
         s.setTextZoom(100);              // ignora el tamaño de letra del sistema (si no, la app se sale de la pantalla)
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);

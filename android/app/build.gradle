@@ -27,6 +27,19 @@ android {
             }
         }
     }
+    // Dos versiones del mismo código: la de TV (igual que siempre) y la de teléfono (app aparte, se instala junto)
+    flavorDimensions = ['dispositivo']
+    productFlavors {
+        tv {
+            dimension 'dispositivo'
+            manifestPlaceholders = [appLabel: 'LZ-SHARE', mainOrient: 'landscape']
+        }
+        movil {
+            dimension 'dispositivo'
+            applicationIdSuffix '.movil'
+            manifestPlaceholders = [appLabel: 'LZ-SHARE Móvil', mainOrient: 'userPortrait']
+        }
+    }
     buildTypes {
         debug { if (lzKey.exists()) signingConfig signingConfigs.lz }
     }

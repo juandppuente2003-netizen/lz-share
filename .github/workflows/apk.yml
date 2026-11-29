@@ -49,12 +49,16 @@ jobs:
         run: gradle assembleDebug --no-daemon
 
       - name: Renombrar
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk LZ-SHARE.apk
+        run: |
+          cp android/app/build/outputs/apk/tv/debug/app-tv-debug.apk LZ-SHARE.apk
+          cp android/app/build/outputs/apk/movil/debug/app-movil-debug.apk LZ-SHARE-Movil.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: LZ-SHARE-apk
-          path: LZ-SHARE.apk
+          path: |
+            LZ-SHARE.apk
+            LZ-SHARE-Movil.apk
 
       - name: Publicar descarga directa
         uses: softprops/action-gh-release@v2
@@ -65,8 +69,11 @@ jobs:
           body: |
             apk-version: ${{ github.run_number }}
             Android TV (app Downloader): https://github.com/${{ github.repository }}/releases/latest/download/LZ-SHARE.apk
+            Teléfono Android: https://github.com/${{ github.repository }}/releases/latest/download/LZ-SHARE-Movil.apk
             Windows: LZ-SHARE-Windows-instalador.exe (o la versión portátil)
-          files: LZ-SHARE.apk
+          files: |
+            LZ-SHARE.apk
+            LZ-SHARE-Movil.apk
           make_latest: true
 
   windows:
@@ -120,6 +127,7 @@ jobs:
             apk-version: ${{ github.run_number }}
             win-version: ${{ github.run_number }}
             Android TV (app Downloader): https://github.com/${{ github.repository }}/releases/latest/download/LZ-SHARE.apk
+            Teléfono Android: https://github.com/${{ github.repository }}/releases/latest/download/LZ-SHARE-Movil.apk
             Windows: LZ-SHARE-Windows-instalador.exe (o la versión portátil)
           files: |
             windows/dist/LZ-SHARE-Windows-instalador.exe

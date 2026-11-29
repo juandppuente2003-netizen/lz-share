@@ -492,6 +492,12 @@
   .btn:focus,.btn.pri:focus,.chip:focus,.chip.on:focus,.opt:focus,.ibtn:focus,.gbtn:focus,.key:focus,.tbtn:focus,.more:focus,body:not(.kbd) .btn.pri:hover{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 0 0 .18rem #fff,0 0 1.4rem rgba(163,59,255,.55)}
   body.lite .btn:focus,body.lite .chip:focus,body.lite .opt:focus,body.lite .ibtn:focus,body.lite .gbtn:focus,body.lite .key:focus,body.lite .tbtn:focus,body.lite .more:focus{box-shadow:0 0 0 .18rem #fff}
   .opt:focus small,.chip:focus small{color:#F3E8FF}
+  /* Celular con el dedo: sin aro de control remoto (el botón se ve normal) */
+  body.phone:not(.kbd) .btn:focus,body.phone:not(.kbd) .chip:focus,body.phone:not(.kbd) .opt:focus,body.phone:not(.kbd) .ibtn:focus{box-shadow:none;transform:none}
+  body.phone:not(.kbd) .btn.pri:focus{background:#fff;color:#14072A}
+  body.phone:not(.kbd) .btn:not(.pri):focus,body.phone:not(.kbd) .opt:focus,body.phone:not(.kbd) .ibtn:focus{background:rgba(255,255,255,.1);color:var(--fg,#fff)}
+  body.phone:not(.kbd) .chip:not(.on):focus{background:var(--card);color:var(--mut);border-color:var(--line)}
+  body.phone:not(.kbd) .chip.on:focus{background:#fff;color:#111;border-color:#fff}
   .spot p{color:#CFC8E6}
 
   /* Rendimiento: las filas fuera de pantalla no se dibujan */
@@ -585,9 +591,10 @@ document.querySelectorAll('.blogo').forEach((i) => { i.style.backgroundImage = '
 { const f = document.createElement('link'); f.rel = 'icon'; f.href = LOGO; document.head.append(f); }
 // iPhone / celular: menú abajo, toques en vez de control remoto
 const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-const isPhone = () => !/Android TV|AFT|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|HbbTV/i.test(navigator.userAgent) && (window.matchMedia && matchMedia('(pointer: coarse)').matches) && Math.min(screen.width, screen.height) < 820;
+const MOVIL = /LZPLUS-MOVIL/.test(navigator.userAgent);   // la APK de teléfono
+const isPhone = () => MOVIL || !/Android TV|AFT|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|HbbTV/i.test(navigator.userAgent) && (window.matchMedia && matchMedia('(pointer: coarse)').matches) && Math.min(screen.width, screen.height) < 820;
 if (IS_IOS) document.documentElement.classList.add('ios');
-function phoneMode() { document.body && document.body.classList.toggle('phone', isPhone() && innerWidth < 820); }
+function phoneMode() { document.body && document.body.classList.toggle('phone', MOVIL || (isPhone() && innerWidth < 820)); }
 // =====================================================================
 //  LZ-SHARE para TV
 //  Se maneja con las flechas del control remoto, OK (Enter) y Regresar.
@@ -3497,7 +3504,7 @@ function configureAddon(s) {
 // =====================================================================
 function buildSettings() {
   const v = $('v-ajustes'); v.replaceChildren();
-  const h = el('div', 'head'); h.append(el('h1', 'disp', 'Ajustes'), el('p', null, 'Versión ' + APP_VERSION + (NATIVE ? ' · Android TV' : IS_EXE ? ' · Windows' : ''))); v.append(h);
+  const h = el('div', 'head'); h.append(el('h1', 'disp', 'Ajustes'), el('p', null, 'Versión ' + APP_VERSION + (MOVIL ? ' · Android teléfono' : NATIVE ? ' · Android TV' : IS_EXE ? ' · Windows' : ''))); v.append(h);
   if (S.pin && !unlocked) return lockScreen(v, 'Ajustes bloqueados');
   const w = el('div', 'wrap'); v.append(w);
   if (NATIVE || IS_EXE) { const bU = el('div', 'box'); bU.append(el('h2', 'disp', 'Actualización'), el('p', 'note', 'Revisa si hay una versión nueva de LZ-SHARE y la instala sin perder tus datos.')); const ub = el('div', 'btns'); ub.append(btn('btn pri', 'Buscar actualización', () => checkUpdate(true))); bU.append(ub); w.append(bU); }
@@ -3933,7 +3940,7 @@ async function openDiag() {
     const sec = (t) => el('h3', null, t);
     box.replaceChildren(
       sec('Aparato'),
-      row('ok', 'LZ-SHARE', 'versión ' + APP_VERSION + ' · ' + (NATIVE ? 'Android TV' : IS_EXE ? 'Windows' : 'navegador') + (chrome ? ' · motor Chrome ' + chrome : '') + ' · pantalla ' + screen.width + '×' + screen.height),
+      row('ok', 'LZ-SHARE', 'versión ' + APP_VERSION + ' · ' + (MOVIL ? 'Android teléfono' : NATIVE ? 'Android TV' : IS_EXE ? 'Windows' : 'navegador') + (chrome ? ' · motor Chrome ' + chrome : '') + ' · pantalla ' + screen.width + '×' + screen.height),
       row(debridKey() ? 'ok' : 'bad', 'Cuenta AllDebrid', debridKey() ? (S.adUser || 'conectada') : 'sin conectar'),
       row('ok', 'Perfil', curProf().name + (isKids() ? ' (Niños)' : '') + ' · filtro 18+ ' + (adultBlocked() ? 'activo' : 'apagado')),
       row(net.startsWith('bien') ? 'ok' : 'bad', 'Internet', net),
@@ -3975,7 +3982,7 @@ function askUpdate(nv) {
   updSt = el('p', 'note', 'Tienes la versión ' + APP_VERSION + '. La nueva es la ' + nv + '. Tus servidores, listas e historial se conservan.');
   const go1 = btn('btn pri', 'Actualizar ahora', () => {
     go1.disabled = true; updSt.textContent = 'Descargando… 0 %';
-    if (NATIVE) { if (window.LZ.update) window.LZ.update(REL_DL + 'LZ-SHARE.apk'); else { updSt.textContent = 'Esta versión no puede actualizarse sola: descárgala con la app Downloader.'; } }
+    if (NATIVE) { if (window.LZ.update) window.LZ.update(REL_DL + (MOVIL ? 'LZ-SHARE-Movil.apk' : 'LZ-SHARE.apk')); else { updSt.textContent = 'Esta versión no puede actualizarse sola: descárgala con la app Downloader.'; } }
     else window.open('lz-update:' + REL_DL + 'LZ-SHARE-Windows-instalador.exe');
   });
   go1.dataset.auto = '1';
