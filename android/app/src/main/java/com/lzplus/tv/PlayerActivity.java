@@ -273,7 +273,7 @@ public class PlayerActivity extends Activity {
         playIndex(0);
         handler.postDelayed(introCheck, 1000);
         handler.postDelayed(subTick, 500);
-        Toast.makeText(this, "Botón ≡ o mantén OK: cambiar idioma o calidad" + (subsArr.length() > 0 ? "\n▲ ▼: sincronizar subtítulos" : ""), Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "OK: controles  ·  ahí: CC subtítulos y ⚙ audio\nBotón ≡ o mantén OK: otra versión" + (subsArr.length() > 0 ? "  ·  ▲ ▼: sincronizar subtítulos" : ""), Toast.LENGTH_LONG).show();
     }
 
     private boolean autoSubs() { return ((sub != null && sub.length() > 0) || subsArr.length() > 0) && subLang != null && (subLang.startsWith("es") || subLang.startsWith("spa")); }

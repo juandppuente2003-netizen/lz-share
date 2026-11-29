@@ -639,7 +639,7 @@ const COMPLEMENTOS = [['OpenSubtitles PRO', 'https://opensubtitlesv3-pro.dexter2
 
 const IDIOMAS = [['es-MX', 'Español (México)'], ['es-ES', 'Español (España)'], ['en-US', 'English'], ['pt-BR', 'Português']];
 const SUBS = [['spa', 'Español'], ['eng', 'Inglés'], ['por', 'Portugués'], ['', 'Sin subtítulos']];
-const LANG = {spa:'Español', es:'Español', spn:'Español', eng:'Inglés', en:'Inglés', por:'Portugués', pob:'Portugués (Brasil)', pt:'Portugués', fre:'Francés', fra:'Francés', ger:'Alemán', deu:'Alemán', ita:'Italiano', jpn:'Japonés', kor:'Coreano', chi:'Chino', zho:'Chino', rus:'Ruso', ara:'Árabe'};
+const LANG = {spa:'Español', es:'Español', spn:'Español', lat:'Español latino', 'es-419':'Español latino', 'es-mx':'Español latino', 'spanish-la':'Español latino', est:'Estonio', ell:'Griego', gre:'Griego', ind:'Indonesio', tur:'Turco', swe:'Sueco', fin:'Finlandés', dan:'Danés', nor:'Noruego', nob:'Noruego', pol:'Polaco', rum:'Rumano', ron:'Rumano', hun:'Húngaro', cze:'Checo', ces:'Checo', heb:'Hebreo', hin:'Hindi', vie:'Vietnamita', tha:'Tailandés', ukr:'Ucraniano', dut:'Neerlandés', nld:'Neerlandés', bul:'Búlgaro', hrv:'Croata', srp:'Serbio', slv:'Esloveno', slo:'Eslovaco', slk:'Eslovaco', may:'Malayo', msa:'Malayo', per:'Persa', fas:'Persa', cat:'Catalán', glg:'Gallego', baq:'Vasco', eus:'Vasco', lit:'Lituano', lav:'Letón', ice:'Islandés', isl:'Islandés', tam:'Tamil', tel:'Telugu', mal:'Malayalam', ben:'Bengalí', urd:'Urdu', fil:'Filipino', tgl:'Tagalo', eng:'Inglés', en:'Inglés', por:'Portugués', pob:'Portugués (Brasil)', pt:'Portugués', fre:'Francés', fra:'Francés', ger:'Alemán', deu:'Alemán', ita:'Italiano', jpn:'Japonés', kor:'Coreano', chi:'Chino', zho:'Chino', rus:'Ruso', ara:'Árabe'};
 const GEN_ES = {Action:'Acción', Adventure:'Aventura', Animation:'Animación', Biography:'Biografía', Comedy:'Comedia', Crime:'Crimen', Documentary:'Documental', Drama:'Drama', Family:'Familia', Fantasy:'Fantasía', History:'Historia', Horror:'Terror', Mystery:'Misterio', Romance:'Romance', 'Sci-Fi':'Ciencia ficción', Sport:'Deporte', Sports:'Deportes', Thriller:'Suspenso', War:'Guerra', Western:'Western', 'Reality-TV':'Reality', 'Talk-Show':'Talk show', 'Game-Show':'Concursos', 'Slice of Life':'Recuentos de la vida', Supernatural:'Sobrenatural', Magic:'Magia', Mecha:'Mecha', School:'Escolar', Music:'Música', Psychological:'Psicológico', Space:'Espacio', 'Martial Arts':'Artes marciales', 'Super Power':'Superpoderes', Historical:'Histórico', Military:'Militar', Shounen:'Shōnen', Kids:'Infantil'};
 const TMDB_GEN = {28:'Acción', 12:'Aventura', 16:'Animación', 35:'Comedia', 80:'Crimen', 99:'Documental', 18:'Drama', 10751:'Familia', 14:'Fantasía', 36:'Historia', 27:'Terror', 10402:'Música', 9648:'Misterio', 10749:'Romance', 878:'Ciencia ficción', 53:'Suspenso', 10752:'Bélica', 37:'Western', 10759:'Acción y aventura', 10762:'Infantil', 10763:'Noticias', 10764:'Reality', 10765:'Sci-Fi y fantasía', 10766:'Telenovela', 10767:'Talk show', 10768:'Guerra y política'};
 const GRUPOS_ES = {News:'Noticias', Sports:'Deportes', Movies:'Películas', Music:'Música', Kids:'Infantil', Entertainment:'Entretenimiento', General:'General', Religious:'Religión', Documentary:'Documentales', Education:'Educación', Lifestyle:'Estilo de vida', Series:'Series', Comedy:'Comedia', Culture:'Cultura', Business:'Negocios', Cooking:'Cocina', Travel:'Viajes', Weather:'Clima', Shop:'Compras', Classic:'Clásicos', Animation:'Animación', Auto:'Autos', Family:'Familia', Legislative:'Legislativo', Outdoor:'Aire libre', Relax:'Relax', Science:'Ciencia', Public:'Pública', Interactive:'Interactivo', Undefined:'Otros'};
@@ -2291,13 +2291,17 @@ async function nativeVod(x, ep, adds, type, id, startAt, pick, fast) {
     const mat = (await Promise.race([matP, sleep(Math.max(0, dl - Date.now())).then(() => [])])) || [];
     const genList = [].concat.apply([], gen.map((j) => (j && j.subtitles) || [])).filter((s) => s.url);
     const list = subPick(mat.concat(genList), PCMPV ? 5 : 3);   // en la tele 3 bastan (cuidan la memoria)
-    subLang = S.subLang.slice(0, 2);
+    subLang = S.subLang === 'spa' ? 'es' : S.subLang === 'eng' ? 'en' : S.subLang.slice(0, 2);   // código que entiende el reproductor (antes iba 'sp')
     const name = (s, i) => (LANG[S.subLang] || LANG[s.lang] || 'Subtítulos') + ' ' + (i + 1) + (s.match ? ' · de tu versión' : '');
     if (PCMPV) subs = list.map((s, i) => ({url: s.url, label: name(s, i), lang: subLang}));   // mpv arregla las letras solo
     else {
       const got = await Promise.all(list.map((s) => Promise.race([subText(s.url).catch(() => null), sleep(Math.max(1000, dl + 1500 - Date.now())).then(() => null)])));
       subs = got.map((t, i) => t && t.length > 30 && t.length < 400000 ? {url: 'data:text/vtt;base64,' + toB64(t), label: name(list[i], i), lang: subLang} : null).filter(Boolean);
       if (!subs.length && list[0]) subs = [{url: list[0].url, label: name(list[0], 0), lang: subLang}];
+    }
+    if (!PCMPV && S.subLang === 'spa') {
+      const seen = new Set(list.map((s) => s.url)), en = mat.concat(genList).filter((s) => enCode(s.lang) && !seen.has(s.url) && (seen.add(s.url), true)).slice(0, 2);
+      en.forEach((s, i) => subs.push({url: s.url, label: 'Inglés ' + (i + 1), lang: 'en'}));
     }
     sub = subs[0] ? subs[0].url : '';
     if (sess !== vodSess || $('pick').hidden) return;
@@ -2410,7 +2414,9 @@ function openVodPick() {
 }
 // ===== Subtítulos =====
 // ¿Es de tu idioma? (español acepta spa, es, lat…)
-const subMine = (l) => { l = String(l || '').toLowerCase(); const p = S.subLang || ''; return !!p && (l.startsWith(p.slice(0, 2)) || (p === 'spa' && /^(spa|es|spn|lat|sp)/.test(l))); };
+const esCode = (l) => { l = String(l || '').toLowerCase(); return l === 'es' || l === 'sp' || /^es[-_]/.test(l) || /^(spa|spn|lat|spanish)/.test(l); };
+const enCode = (l) => { l = String(l || '').toLowerCase(); return l === 'en' || /^en[-_]/.test(l) || /^(eng|english)/.test(l); };
+const subMine = (l) => { const p = S.subLang || ''; if (!p) return false; if (p === 'spa' || p === 'es') return esCode(l); if (p === 'eng' || p === 'en') return enCode(l); l = String(l || '').toLowerCase(); return l === p || l === p.slice(0, 2) || l.startsWith(p.slice(0, 2) + '-'); };
 // Datos de la versión que vas a ver: así el servidor de subtítulos da primero los que van sincronizados con ella
 const subExtra = (s) => { const h = (s && s.behaviorHints) || {}, q = []; if (h.filename) q.push('filename=' + encodeURIComponent(h.filename)); if (h.videoSize) q.push('videoSize=' + h.videoSize); if (h.videoHash) q.push('videoHash=' + h.videoHash); return q.join('&'); };
 const subsFrom = (type, id, extra, ms) => Promise.all(subAddons().map((a) => withTimeout(J(addonBase(a) + '/subtitles/' + type + '/' + g(id) + (extra ? '/' + extra : '') + '.json'), ms)
@@ -2493,11 +2499,13 @@ function openVodMenu() {
   else if (!vodSubList.length) c1.append(el('span', 'note', subAddons().length ? 'No se encontraron subtítulos para este título.' : 'Agrega un complemento de subtítulos en Servidores.'));
   else {
     const byLang = new Map(); vodSubList.forEach((s) => { const k = s.lang || '?'; if (!byLang.has(k)) byLang.set(k, []); byLang.get(k).push(s); });
-    const order = [...byLang.keys()].sort((a, b) => (/^(spa|es|spn)/.test(b) ? 1 : 0) - (/^(spa|es|spn)/.test(a) ? 1 : 0) || (/^en/.test(b) ? 1 : 0) - (/^en/.test(a) ? 1 : 0));
-    order.slice(0, 14).forEach((k) => byLang.get(k).slice(0, 3).forEach((s, i) => {
-      const lbl = (LANG[k] || k) + (byLang.get(k).length > 1 ? ' ' + (i + 1) : '');
-      c1.append(btn('chip' + (vodSub && vodSub.id === (s.id || s.url) ? ' on' : ''), lbl, async () => { closePick(); toast('Cargando subtítulos…'); await loadSub(s); }));
-    }));
+    const rk = (k) => esCode(k) ? 0 : enCode(k) ? 1 : 2;
+    const order = [...byLang.keys()].sort((a, b) => rk(a) - rk(b));
+    const chip = (k, s, i) => { const lbl = (LANG[String(k).toLowerCase()] || k) + (byLang.get(k).length > 1 ? ' ' + (i + 1) : '');
+      return btn('chip' + (vodSub && vodSub.id === (s.id || s.url) ? ' on' : ''), lbl, async () => { closePick(); toast('Cargando subtítulos…'); await loadSub(s); }); };
+    order.filter((k) => rk(k) < 2).forEach((k) => byLang.get(k).slice(0, rk(k) ? 3 : 5).forEach((s, i) => c1.append(chip(k, s, i))));
+    const others = order.filter((k) => rk(k) === 2);
+    if (others.length) { const more = btn('chip', 'Más idiomas (' + others.length + ') ›', () => { more.remove(); others.slice(0, 20).forEach((k) => byLang.get(k).slice(0, 2).forEach((s, i) => c1.append(chip(k, s, i)))); }); c1.append(more); }
   }
   const size = el('div', 'chips');
   [['1.7rem', 'Pequeños'], ['2.2rem', 'Normales'], ['2.9rem', 'Grandes'], ['3.6rem', 'Muy grandes']].forEach(([v, n]) => size.append(btn('chip' + ((S.cue || '2.2rem') === v ? ' on' : ''), n, (e) => { S.cue = v; save(); document.documentElement.style.setProperty('--cue', v); size.querySelectorAll('.chip').forEach((x) => x.classList.toggle('on', x === e.currentTarget)); })));
@@ -3258,7 +3266,7 @@ async function probe(url, isHls) {
 let vodTry = 0, vodFF = null, ffSeekT = null, ffTarget = null;
 let vodCtx = null, vodCur = null, vodInfo = null, vodSub = null, vodSubList = null, vodResume = 0;
 const curTime = () => (vodFF ? vodFF.offset : 0) + (video.currentTime || 0);
-const isEs = (x) => /^(spa|es|lat|esp)/i.test(x.lang || '') || /latino|español|espanol|castellano|spanish/i.test(x.title || '');
+const isEs = (x) => esCode(x.lang) || /^esp/i.test(x.lang || '') || /latino|español|espanol|castellano|spanish/i.test(x.title || '');
 const hdrOf = (s) => { const hd = s.behaviorHints?.proxyHeaders?.request || {}; return {ref: hd.Referer || hd.referer, ua: hd['User-Agent'] || hd['user-agent']}; };
 // Recarga el video convertido desde el segundo t (y con la pista de audio au)
 function ffReload(t, au) {
